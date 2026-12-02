@@ -187,3 +187,33 @@ describe("parseIssueCardInput", () => {
     })
   })
 })
+
+describe("hardening found in review", () => {
+  const valid = {
+    nickname: "Ad spend",
+    merchantId: "mch_01",
+    spendLimit: 25000,
+    currency: "USD",
+    category: "advertising",
+  }
+
+  it("rejects a nickname with no visible characters", () => {
+    expect(parseIssueCardInput({ ...valid, nickname: "​" }).ok).toBe(false)
+    expect(parseIssueCardInput({ ...valid, nickname: "​‍" }).ok).toBe(false)
+  })
+
+  it("rejects control and bidi-override characters inside a nickname", () => {
+    expect(parseIssueCardInput({ ...valid, nickname: "Ads\nline two" }).ok).toBe(false)
+    expect(parseIssueCardInput({ ...valid, nickname: "‮evil" }).ok).toBe(false)
+  })
+
+  it("still accepts accented and non-Latin nicknames", () => {
+    expect(parseIssueCardInput({ ...valid, nickname: "Bürobedarf für Köln" }).ok).toBe(true)
+    expect(parseIssueCardInput({ ...valid, nickname: "広告費" }).ok).toBe(true)
+  })
+
+  it("treats inherited object keys as forbidden actions", () => {
+    expect(nextStatus("cancelled", "constructor" as CardAction)).toBeNull()
+    expect(nextStatus("active", "toString" as CardAction)).toBeNull()
+  })
+})

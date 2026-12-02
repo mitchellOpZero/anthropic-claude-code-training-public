@@ -27,6 +27,7 @@ import {
   CATEGORY_LABELS,
   MAX_SPEND_LIMIT,
   NICKNAME_MAX,
+  maskLast4,
 } from "@/lib/cards"
 import { formatMoney, parseAmountToMinorUnits } from "@/lib/money"
 import { Plus } from "lucide-react"
@@ -39,6 +40,7 @@ type MerchantOption = { id: string; name: string; currency: Currency }
 type Result =
   | { kind: "issued"; card: Card; number: string }
   | { kind: "replayed"; card: Card }
+  | { kind: "conflict"; card: Card }
 
 type Draft = {
   nickname: string
@@ -72,7 +74,8 @@ function validate(draft: Draft, spendLimit: number | null) {
   if (!draft.currency) errors.currency = "Choose a currency."
   if (!draft.category) errors.category = "Choose a category."
   if (spendLimit === null) {
-    errors.limit = "Enter the limit as an amount, for example 250.00."
+    errors.limit =
+      "Enter the limit with a point for decimals, for example 250.00 or 1,250.00."
   } else if (spendLimit <= 0) {
     errors.limit = "The spend limit must be more than zero."
   } else if (spendLimit > MAX_SPEND_LIMIT) {
@@ -82,6 +85,39 @@ function validate(draft: Draft, spendLimit: number | null) {
     )}.`
   }
   return errors
+}
+
+/** What already exists, stated in full, so a wrong limit cannot hide. */
+function ExistingCard({
+  card,
+  merchants,
+}: {
+  card: Card
+  merchants: MerchantOption[]
+}) {
+  const merchant = merchants.find((m) => m.id === card.merchantId)
+  return (
+    <dl className="rounded-md bg-gray-50 p-3 text-sm dark:bg-gray-900">
+      <div className="flex justify-between gap-4">
+        <dt className="text-gray-500">Card</dt>
+        <dd className="text-gray-900 dark:text-gray-50">
+          {card.nickname} · {maskLast4(card.last4)}
+        </dd>
+      </div>
+      <div className="mt-1 flex justify-between gap-4">
+        <dt className="text-gray-500">Merchant</dt>
+        <dd className="text-gray-900 dark:text-gray-50">
+          {merchant?.name ?? card.merchantId}
+        </dd>
+      </div>
+      <div className="mt-1 flex justify-between gap-4">
+        <dt className="text-gray-500">Spend limit</dt>
+        <dd className="font-medium tabular-nums text-gray-900 dark:text-gray-50">
+          {formatMoney(card.spendLimit, card.currency)} {card.currency}
+        </dd>
+      </div>
+    </dl>
+  )
 }
 
 export function IssueCardDialog({
@@ -99,6 +135,7 @@ export function IssueCardDialog({
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
     "idle",
   )
+  const [closeWarning, setCloseWarning] = useState(false)
   const idempotencyKey = useRef<string | null>(null)
   const copyButton = useRef<HTMLButtonElement>(null)
 
@@ -122,15 +159,27 @@ export function IssueCardDialog({
     setRequestError(null)
     setResult(null)
     setCopyState("idle")
+    setCloseWarning(false)
     idempotencyKey.current = null
   }
 
+  const finish = () => {
+    setOpen(false)
+    reset()
+    router.refresh()
+  }
+
   const handleOpenChange = (next: boolean) => {
-    setOpen(next)
-    if (!next && result) {
-      reset()
-      router.refresh()
+    if (next) return setOpen(true)
+    // Escape, the backdrop and the close button all land here. While the
+    // number is on screen and has not been copied, the first one only warns,
+    // because closing destroys the only copy.
+    if (result?.kind === "issued" && copyState !== "copied" && !closeWarning) {
+      setCloseWarning(true)
+      return
     }
+    if (result) return finish()
+    setOpen(false)
   }
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -162,6 +211,8 @@ export function IssueCardDialog({
         setResult({ kind: "issued", card: body.card, number: body.number })
       } else if (response.ok && body?.replayed) {
         setResult({ kind: "replayed", card: body.card })
+      } else if (response.status === 409 && body?.card) {
+        setResult({ kind: "conflict", card: body.card })
       } else {
         setRequestError(
           typeof body?.error === "string"
@@ -171,7 +222,7 @@ export function IssueCardDialog({
       }
     } catch {
       setRequestError(
-        "Could not reach the server, so it is unclear whether the card was issued. Submit again: the request is safe to retry and will not create a second card.",
+        "Could not reach the server, so it is unclear whether the card was issued. Submit again: it will not create a second card, and you will be told if the first attempt already went through.",
       )
     } finally {
       setSubmitting(false)
@@ -238,11 +289,51 @@ export function IssueCardDialog({
                     "Copy failed. Select the number and copy it by hand."}
                 </span>
               </div>
+              {closeWarning && (
+                <p
+                  role="alert"
+                  className="text-sm text-red-600 dark:text-red-500"
+                >
+                  The number has not been copied and cannot be shown again.
+                  Copy it, or close again to leave without it.
+                </p>
+              )}
             </DrawerBody>
             <DrawerFooter>
-              <DrawerClose asChild>
-                <Button className="w-full sm:w-fit">Done</Button>
-              </DrawerClose>
+              <Button className="w-full sm:w-fit" onClick={finish}>
+                Done
+              </Button>
+            </DrawerFooter>
+          </>
+        ) : result?.kind === "conflict" ? (
+          <>
+            <DrawerHeader>
+              <DrawerTitle>A card was already issued</DrawerTitle>
+              <DrawerDescription>
+                An earlier attempt from this form went through with different
+                details, so your changes were not applied and no second card
+                was created.
+              </DrawerDescription>
+            </DrawerHeader>
+            <DrawerBody className="space-y-4">
+              <ExistingCard card={result.card} merchants={merchants} />
+              <p className="text-sm text-gray-700 dark:text-gray-300">
+                If these details are wrong, open the card and cancel it, then
+                issue a new one. The full number of this card was never shown
+                and cannot be retrieved.
+              </p>
+              <Link
+                href={`/cards/${result.card.id}`}
+                onClick={finish}
+                className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-500"
+              >
+                Open {result.card.nickname}
+              </Link>
+            </DrawerBody>
+            <DrawerFooter>
+              <Button className="w-full sm:w-fit" onClick={finish}>
+                Done
+              </Button>
             </DrawerFooter>
           </>
         ) : result?.kind === "replayed" ? (
@@ -254,10 +345,11 @@ export function IssueCardDialog({
                 For security the full number is not shown again.
               </DrawerDescription>
             </DrawerHeader>
-            <DrawerBody>
+            <DrawerBody className="space-y-4">
+              <ExistingCard card={result.card} merchants={merchants} />
               <Link
                 href={`/cards/${result.card.id}`}
-                onClick={() => handleOpenChange(false)}
+                onClick={finish}
                 className="text-sm font-medium text-blue-600 hover:underline dark:text-blue-500"
               >
                 Open {result.card.nickname}

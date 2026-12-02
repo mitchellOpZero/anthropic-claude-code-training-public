@@ -71,6 +71,14 @@ describe("parseAmountToMinorUnits", () => {
 
   it("tolerates the commas and spaces people actually type", () => {
     expect(parseAmountToMinorUnits(" 1,250.75 ")).toBe(125075)
+    expect(parseAmountToMinorUnits("1,234,567.89")).toBe(123456789)
+  })
+
+  it("rejects a decimal comma instead of reading it as thousands", () => {
+    expect(parseAmountToMinorUnits("250,50")).toBeNull()
+    expect(parseAmountToMinorUnits("12,50")).toBeNull()
+    expect(parseAmountToMinorUnits("1,2345")).toBeNull()
+    expect(parseAmountToMinorUnits("250 00")).toBeNull()
   })
 
   it("rejects anything it cannot represent exactly", () => {

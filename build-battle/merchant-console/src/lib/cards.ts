@@ -95,7 +95,10 @@ export function nextStatus(
   status: CardStatus,
   action: CardAction,
 ): CardStatus | null {
-  return TRANSITIONS[status][action] ?? null
+  // Own properties only, so an inherited key like "constructor" is not an action.
+  return Object.hasOwn(TRANSITIONS[status], action)
+    ? (TRANSITIONS[status][action] ?? null)
+    : null
 }
 
 export function availableActions(status: CardStatus): CardAction[] {
@@ -153,6 +156,11 @@ export function parseIssueCardInput(body: unknown): ParseResult {
     return fail("Enter a nickname.")
   }
   const nickname = input.nickname.trim()
+  // Control and invisible formatting characters (zero-width space, bidi
+  // overrides, newlines) would leave a row with no readable, clickable name.
+  if (/[\p{Cc}\p{Cf}]/u.test(nickname)) {
+    return fail("Nickname can only contain visible characters.")
+  }
   if (nickname.length < 1 || nickname.length > NICKNAME_MAX) {
     return fail(`Nickname must be 1 to ${NICKNAME_MAX} characters.`)
   }

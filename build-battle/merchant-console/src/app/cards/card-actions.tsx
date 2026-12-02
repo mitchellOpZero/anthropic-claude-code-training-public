@@ -30,10 +30,6 @@ export function CardActions({
   const actions = availableActions(status)
   const busy = pending !== null || refreshing
 
-  if (actions.length === 0) {
-    return <span className="text-sm text-gray-500">No actions</span>
-  }
-
   const run = async (action: CardAction) => {
     setPending(action)
     setError(null)
@@ -50,6 +46,9 @@ export function CardActions({
             ? body.error
             : `Could not ${LABELS[action].toLowerCase()} this card. Try again.`,
         )
+        // A refusal usually means the card changed elsewhere, so show its real state.
+        setConfirmingCancel(false)
+        startRefresh(() => router.refresh())
         return
       }
       setConfirmingCancel(false)
@@ -61,6 +60,19 @@ export function CardActions({
     } finally {
       setPending(null)
     }
+  }
+
+  if (actions.length === 0) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-gray-500">No actions</span>
+        {error && (
+          <span role="alert" className="text-sm text-red-600 dark:text-red-500">
+            {error}
+          </span>
+        )}
+      </div>
+    )
   }
 
   return (

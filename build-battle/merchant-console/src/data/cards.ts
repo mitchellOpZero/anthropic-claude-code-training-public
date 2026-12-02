@@ -74,18 +74,38 @@ export function cardById(id: string): Card | null {
   return store.cards.find((card) => card.id === id) ?? null
 }
 
+export type IssueResult =
+  | { kind: "issued"; card: Card; number: string }
+  | { kind: "replayed"; card: Card }
+  | { kind: "conflict"; card: Card }
+
 /**
- * Issues a card, or returns the one already issued for `idempotencyKey`.
- * `number` is set only on a first issue and must go nowhere but the response.
+ * Issues a card, or answers for the one `idempotencyKey` already issued.
+ * A repeat of the same request is a replay. The same key with different
+ * details is a conflict: the earlier card is returned so the caller can show
+ * what exists, and nothing new is created. Only `issued` carries the number,
+ * which must go nowhere but the response.
  */
 export function issueCard(
   input: IssueCardInput,
   idempotencyKey?: string,
-): { card: Card; number?: string; replayed: boolean } {
+): IssueResult {
+  const fingerprint = JSON.stringify([
+    input.nickname,
+    input.merchantId,
+    input.spendLimit,
+    input.currency,
+    input.category,
+  ])
   if (idempotencyKey) {
-    const existingId = store.cardIssueKeys.get(idempotencyKey)
-    const existing = existingId ? cardById(existingId) : null
-    if (existing) return { card: existing, replayed: true }
+    const prior = store.cardIssueKeys.get(idempotencyKey)
+    const existing = prior ? cardById(prior.cardId) : null
+    if (prior && existing) {
+      return {
+        kind: prior.fingerprint === fingerprint ? "replayed" : "conflict",
+        card: existing,
+      }
+    }
   }
 
   const number = generateCardNumber()
@@ -106,8 +126,10 @@ export function issueCard(
   }
 
   store.cards.push(card)
-  if (idempotencyKey) store.cardIssueKeys.set(idempotencyKey, card.id)
-  return { card, number, replayed: false }
+  if (idempotencyKey) {
+    store.cardIssueKeys.set(idempotencyKey, { cardId: card.id, fingerprint })
+  }
+  return { kind: "issued", card, number }
 }
 
 export function applyCardAction(

@@ -44,9 +44,12 @@ export function sumMinorUnits(amounts: number[]): number {
 
 /** Parse user input like "250" or "250.00" into minor units. Boundary only. */
 export function parseAmountToMinorUnits(input: string): number | null {
-  const trimmed = input.trim().replace(/[, ]/g, "")
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null
-  const [whole, fraction = ""] = trimmed.split(".")
+  const trimmed = input.trim()
+  // A comma is accepted only as a thousands separator. "250,50" is ambiguous
+  // (a decimal comma in much of Europe), so it is rejected rather than read
+  // as 25,050.
+  if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(trimmed)) return null
+  const [whole, fraction = ""] = trimmed.replace(/,/g, "").split(".")
   const cents = (fraction + "00").slice(0, 2)
   return Number(whole) * 100 + Number(cents)
 }

@@ -32,7 +32,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.error }, { status: 400 })
   }
 
-  const { card, number, replayed } = issueCard(parsed.value, key ?? undefined)
-  if (replayed) return NextResponse.json({ card, replayed: true })
-  return NextResponse.json({ card, number }, { status: 201 })
+  const result = issueCard(parsed.value, key ?? undefined)
+  if (result.kind === "replayed") {
+    return NextResponse.json({ card: result.card, replayed: true })
+  }
+  if (result.kind === "conflict") {
+    return NextResponse.json(
+      {
+        error:
+          "An earlier attempt from this form already issued a card with different details. No new card was created.",
+        card: result.card,
+      },
+      { status: 409 },
+    )
+  }
+  // The only response that carries the number must never be cached.
+  return NextResponse.json(
+    { card: result.card, number: result.number },
+    { status: 201, headers: { "cache-control": "no-store" } },
+  )
 }

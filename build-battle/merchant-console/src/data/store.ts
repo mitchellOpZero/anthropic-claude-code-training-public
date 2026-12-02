@@ -21,8 +21,8 @@ interface Store {
   disputes: Dispute[]
   payouts: Payout[]
   cards: Card[]
-  /** Idempotency key to the id of the card it issued. */
-  cardIssueKeys: Map<string, string>
+  /** Idempotency key to the card it issued and the request that issued it. */
+  cardIssueKeys: Map<string, { cardId: string; fingerprint: string }>
 }
 
 declare global {
