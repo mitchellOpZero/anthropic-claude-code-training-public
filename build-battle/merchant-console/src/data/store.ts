@@ -1,6 +1,7 @@
+import { seedCards } from "./cards"
 import { generate } from "./generate"
 import { merchants } from "./merchants"
-import { Dispute, Payment, Payout, Refund } from "./types"
+import { Card, Dispute, Payment, Payout, Refund } from "./types"
 
 /**
  * In-memory store.
@@ -19,6 +20,9 @@ interface Store {
   refunds: Refund[]
   disputes: Dispute[]
   payouts: Payout[]
+  cards: Card[]
+  /** Idempotency key to the id of the card it issued. */
+  cardIssueKeys: Map<string, string>
 }
 
 declare global {
@@ -28,10 +32,22 @@ declare global {
 
 function createStore(): Store {
   const { payments, refunds, disputes, payouts } = generate()
-  return { merchants, payments, refunds, disputes, payouts }
+  return {
+    merchants,
+    payments,
+    refunds,
+    disputes,
+    payouts,
+    cards: seedCards(),
+    cardIssueKeys: new Map(),
+  }
 }
 
 export const store: Store = globalThis.__northwindStore ?? createStore()
+
+// A dev server can hold a store created before cards existed.
+store.cards ??= seedCards()
+store.cardIssueKeys ??= new Map()
 
 if (process.env.NODE_ENV !== "production") {
   globalThis.__northwindStore = store
