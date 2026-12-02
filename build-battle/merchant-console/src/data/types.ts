@@ -82,3 +82,41 @@ export interface PaymentFilters {
   sort?: "createdAt" | "amount"
   direction?: "asc" | "desc"
 }
+
+export type CardStatus = "active" | "frozen" | "cancelled"
+
+/** What ops can do to a card. Which ones apply depends on its status. */
+export type CardAction = "freeze" | "unfreeze" | "cancel"
+
+/** The kind of spend a card is locked to, chosen at issue. */
+export type CardCategory = "software" | "advertising" | "contractors" | "travel"
+
+export interface CardEvent {
+  type: "issued" | "frozen" | "unfrozen" | "cancelled"
+  /** ISO 8601, always UTC. */
+  at: string
+}
+
+/**
+ * A virtual card as stored. The full number is never on this record: it
+ * exists once, in the creation response, and only `last4` and an opaque
+ * `numberRef` survive.
+ */
+export interface Card {
+  id: string
+  nickname: string
+  merchantId: string
+  category: CardCategory
+  currency: Currency
+  /** Integer minor units. */
+  spendLimit: number
+  /** Integer minor units, same currency as the limit. */
+  spent: number
+  last4: string
+  numberRef: string
+  status: CardStatus
+  /** ISO 8601, always UTC. */
+  createdAt: string
+  /** Every status change, oldest first, so ops can see what happened when. */
+  events: CardEvent[]
+}
